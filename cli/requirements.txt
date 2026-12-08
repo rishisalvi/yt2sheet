@@ -1,0 +1,8 @@
+yt-dlp
+basic-pitch
+onnxruntime
+music21
+librosa
+pretty_midi
+# optional, for --stem (isolating vocals/bass/piano/etc.)
+# demucs

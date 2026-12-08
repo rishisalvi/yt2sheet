@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>yt2sheet · Turn any song into sheet music</title>
+  <meta name="description" content="Turn any song, music video or recording into printable sheet music, right in your browser." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎼</text></svg>" />
+  <link rel="stylesheet" href="vendor/abcjs-audio.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">𝄞</span> yt2sheet <span class="tag">any song → sheet music</span></div>
+    <div class="actions">
+      <button id="btn-pdf" class="primary" disabled>Download PDF</button>
+      <button id="btn-midi" disabled>MIDI</button>
+      <button id="btn-abc" disabled>ABC</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- ============================ SIDEBAR ============================ -->
+    <aside class="side">
+      <section class="card open" id="sec-audio">
+        <h2>1 · Audio</h2>
+        <div class="body">
+          <label id="drop" class="drop">
+            <input type="file" id="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.mp4,.webm,.ogg,.flac,.aac,.opus" hidden />
+            <strong>Drop an audio or video file</strong>
+            <span>or click to choose · mp3, wav, m4a, mp4, webm, flac…</span>
+          </label>
+          <div id="file-info" class="muted small"></div>
+          <audio id="player" controls hidden></audio>
+          <div class="row2">
+            <label>Start <input data-k="trimStart" type="text" placeholder="0:00" /></label>
+            <label>End <input data-k="trimEnd" type="text" placeholder="end" /></label>
+          </div>
+          <button id="btn-run" class="primary wide" disabled>Transcribe</button>
+          <button id="btn-sample" class="link">or try a short sample</button>
+          <div id="progress" class="progress" hidden><div></div><span></span></div>
+          <details class="help">
+            <summary>Have a YouTube link?</summary>
+            <p>Browsers can't download from YouTube directly, so save the audio first, then drop the file above:</p>
+            <ul>
+              <li><b>Command line:</b> <code>yt-dlp -x --audio-format mp3 "URL"</code></li>
+              <li><b>Python:</b> run <code>cli/yt2sheet.py "URL"</code> from this repo (does the whole thing, plus vocal/instrument isolation).</li>
+              <li>Any screen or audio recorder works too.</li>
+            </ul>
+            <p class="small muted">Only download audio you have the right to use.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="card" id="sec-detect">
+        <h2>2 · Note detection</h2>
+        <div class="body">
+          <label>Note sensitivity <output></output>
+            <input data-k="onset" type="range" min="0.1" max="0.9" step="0.05" /><small>Lower = more notes caught (and more stray ones)</small></label>
+          <label>Sustain threshold <output></output>
+            <input data-k="frame" type="range" min="0.1" max="0.7" step="0.05" /><small>Lower = notes held longer</small></label>
+          <label>Shortest note (ms) <output></output>
+            <input data-k="minNoteMs" type="range" min="20" max="400" step="10" /></label>
+          <label>Ignore quiet notes <output></output>
+            <input data-k="minAmp" type="range" min="0" max="0.8" step="0.02" /></label>
+          <div class="row2">
+            <label>Lowest pitch <output></output><input data-k="minPitch" type="range" min="21" max="108" step="1" /></label>
+            <label>Highest pitch <output></output><input data-k="maxPitch" type="range" min="21" max="108" step="1" /></label>
+          </div>
+          <label>Range preset
+            <select id="range-preset">
+              <option value="">Custom</option>
+              <option value="21,108">Full piano (A0–C8)</option>
+              <option value="48,84">Voice (C3–C6)</option>
+              <option value="55,96">Violin / flute (G3–C7)</option>
+              <option value="40,88">Guitar (E2–E6)</option>
+              <option value="28,67">Bass (E1–G4)</option>
+            </select></label>
+          <label class="check"><input data-k="dropOvertones" type="checkbox" /> Remove overtone "ghost" notes</label>
+          <small class="muted">Hides faint copies an octave or twelfth above real notes. Turn off if the music has real octaves.</small>
+          <label>Merge repeated notes (ms) <output></output>
+            <input data-k="mergeMs" type="range" min="0" max="300" step="10" /><small>Joins a sustained note that got chopped into pieces</small></label>
+        </div>
+      </section>
+
+      <section class="card" id="sec-rhythm">
+        <h2>3 · Rhythm</h2>
+        <div class="body">
+          <label>Tempo (BPM)
+            <div class="inline">
+              <input data-k="bpm" type="number" min="20" max="300" step="0.1" placeholder="auto" />
+              <button class="mini" id="bpm-half" title="Half tempo">÷2</button>
+              <button class="mini" id="bpm-double" title="Double tempo">×2</button>
+              <button class="mini" id="bpm-auto">Auto</button>
+            </div>
+            <small id="bpm-hint"></small></label>
+          <div class="row2">
+            <label>Time signature
+              <select data-k="timeSig">
+                <option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>12/8</option><option>9/8</option><option>5/4</option><option>7/8</option><option>2/2</option>
+              </select></label>
+            <label>Smallest note
+              <select data-k="grid" data-num>
+                <option value="0.5">8th</option><option value="0.25">16th</option><option value="0.125">32nd</option>
+              </select></label>
+          </div>
+          <label>Absorb short rests
+            <select data-k="fillGapQ" data-num>
+              <option value="0">Off (show every rest)</option><option value="0.25">Up to a 16th</option><option value="0.5">Up to an 8th</option><option value="1">Up to a quarter</option>
+            </select></label>
+          <label>Shift barlines (beats) <output></output>
+            <input data-k="pickupBeats" type="range" min="-3" max="3" step="0.25" /><small>Use if the downbeat lands in the wrong place</small></label>
+        </div>
+      </section>
+
+      <section class="card" id="sec-pitch">
+        <h2>4 · Key &amp; pitch</h2>
+        <div class="body">
+          <label>Key signature
+            <select data-k="key" id="key-select"></select></label>
+          <label>Transpose (semitones) <output></output>
+            <input data-k="transpose" type="range" min="-12" max="12" step="1" /><small>e.g. +2 for B♭ instruments, −12 down an octave</small></label>
+        </div>
+      </section>
+
+      <section class="card" id="sec-layout">
+        <h2>5 · Layout</h2>
+        <div class="body">
+          <label>Staves
+            <select data-k="layout">
+              <option value="grand">Piano grand staff (treble + bass)</option>
+              <option value="single">Single staff</option>
+            </select></label>
+          <label data-show="layout=single">Clef
+            <select data-k="clef">
+              <option value="auto">Auto</option><option value="treble">Treble</option><option value="bass">Bass</option><option value="alto">Alto</option><option value="tenor">Tenor</option><option value="treble-8">Treble 8vb (guitar/tenor voice)</option>
+            </select></label>
+          <label data-show="layout=grand">Split hands at <output></output>
+            <input data-k="split" type="range" min="40" max="80" step="1" /></label>
+          <label>Notes to show
+            <select data-k="voicing">
+              <option value="all">Everything (chords)</option>
+              <option value="top">Melody only (top note)</option>
+              <option value="bottom">Bass line only (lowest note)</option>
+            </select></label>
+          <label data-show="voicing=all">Max notes per chord <output></output>
+            <input data-k="maxChord" type="range" min="1" max="6" step="1" /></label>
+          <div class="row2">
+            <label>Bars per line <output></output><input data-k="barsPerLine" type="range" min="1" max="10" step="1" /></label>
+            <label>Staff size <output></output><input data-k="staffSize" type="range" min="0.5" max="1.6" step="0.05" /></label>
+          </div>
+          <label>Bar numbers
+            <select data-k="barNumbers">
+              <option value="none">None</option><option value="line">Start of each line</option><option value="five">Every 5 bars</option><option value="every">Every bar</option>
+            </select></label>
+          <div class="row2">
+            <label>Upper staff name <input data-k="rhName" type="text" placeholder="(none)" /></label>
+            <label data-show="layout=grand">Lower staff name <input data-k="lhName" type="text" placeholder="(none)" /></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sec-text">
+        <h2>6 · Title &amp; text</h2>
+        <div class="body">
+          <label>Title <input data-k="title" type="text" /></label>
+          <label>Subtitle <input data-k="subtitle" type="text" /></label>
+          <div class="row2">
+            <label>Composer <input data-k="composer" type="text" /></label>
+            <label>Arranger / credit <input data-k="arranger" type="text" /></label>
+          </div>
+          <div class="row2">
+            <label>Tempo text <input data-k="tempoText" type="text" placeholder="e.g. Moderato" /></label>
+            <label class="check"><input data-k="showTempo" type="checkbox" /> Show tempo mark</label>
+          </div>
+          <div class="row2">
+            <label>Font <select data-k="font"><option value="serif">Serif (classic)</option><option value="sans">Sans-serif</option></select></label>
+            <label>Title size <output></output><input data-k="titleSize" type="range" min="12" max="36" step="1" /></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sec-pdf">
+        <h2>7 · PDF &amp; playback</h2>
+        <div class="body">
+          <div class="row2">
+            <label>Paper <select data-k="page"><option value="letter">US Letter</option><option value="a4">A4</option><option value="legal">Legal</option><option value="a3">A3</option></select></label>
+            <label>Orientation <select data-k="orientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+          </div>
+          <div class="row2">
+            <label>Margins (mm) <output></output><input data-k="marginMm" type="range" min="5" max="35" step="1" /></label>
+            <label>Space between systems <output></output><input data-k="systemGap" type="range" min="0" max="40" step="1" /></label>
+          </div>
+          <label class="check"><input data-k="pageNumbers" type="checkbox" /> Page numbers</label>
+          <label>Footer text <input data-k="footer" type="text" placeholder="(none)" /></label>
+          <label>Playback &amp; MIDI instrument
+            <select data-k="program" data-num>
+              <option value="0">Piano</option><option value="4">Electric piano</option><option value="19">Organ</option><option value="24">Nylon guitar</option><option value="25">Steel guitar</option><option value="32">Acoustic bass</option><option value="40">Violin</option><option value="42">Cello</option><option value="48">Strings</option><option value="52">Choir</option><option value="56">Trumpet</option><option value="65">Alto sax</option><option value="71">Clarinet</option><option value="73">Flute</option>
+            </select></label>
+          <button id="btn-reset" class="link">Reset all settings</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ============================ MAIN ============================ -->
+    <main class="main">
+      <div class="tabs">
+        <button class="tab active" data-tab="score">Score</button>
+        <button class="tab" data-tab="edit">Edit notes (ABC)</button>
+        <div id="stats" class="muted small"></div>
+      </div>
+      <div id="synth" class="synth" hidden></div>
+      <div id="warn" class="warn" hidden></div>
+
+      <div class="pane" id="pane-score">
+        <div id="empty" class="empty">
+          <div class="big">𝄞</div>
+          <h1>Turn any song into sheet music</h1>
+          <p>Drop in a song, music video or recording. It's transcribed right here in your browser (nothing is uploaded), then tweak everything (tempo, key, layout, title, paper) and download a PDF.</p>
+          <ol>
+            <li>Add an audio or video file on the left</li>
+            <li>Press <b>Transcribe</b></li>
+            <li>Adjust the settings: the score updates live</li>
+            <li><b>Download PDF</b></li>
+          </ol>
+          <p class="small muted">Tip: solo instruments and clear melodies transcribe best. For a full band, try <i>Melody only</i> or narrow the pitch range.</p>
+        </div>
+        <div id="paper" class="paper" hidden><div id="score"></div></div>
+      </div>
+
+      <div class="pane" id="pane-edit" hidden>
+        <p class="small muted">Fix notes by hand in <a href="https://abcnotation.com/wiki/abc:standard:v2.1" target="_blank" rel="noopener">ABC notation</a>. The preview and PDF use your edits. Changing a setting on the left regenerates the score and asks before discarding your edits.</p>
+        <textarea id="abc-text" spellcheck="false"></textarea>
+        <div class="row-end"><button id="btn-regen">Discard edits &amp; regenerate</button></div>
+        <div class="paper"><div id="score-edit"></div></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="vendor/abcjs-basic-min.js"></script>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="vendor/svg2pdf.umd.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
